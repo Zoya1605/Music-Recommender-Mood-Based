@@ -60,7 +60,7 @@ After running the script, enter an emotion from the list below to get a music pl
 
   Type 'exit' to quit the program.
 
-If the Emotion you enter is NOT in the list, so we will show **pop** music instead.
+If the Emotion you enter is NOT in the list, so it will show **pop** music instead.
 
 **How It Works**
 

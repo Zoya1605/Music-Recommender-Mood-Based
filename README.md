@@ -13,9 +13,7 @@ A Python script that recommends music playlists based on user-inputted emotions 
 
 To use this script, you will need to create a Spotify Developer account and register an app to obtain your Client ID and Client Secret. Follow the instructions [here](https://developer.spotify.com/documentation/general/guides/authorization/app-settings/) to get your credentials.
 
-Here is an example:
 
-![alt text](image.png)
 
 ### 2. Install Required Libraries
 

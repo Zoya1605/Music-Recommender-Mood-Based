@@ -1,75 +1,56 @@
-import os
 import random
-import spotipy
-from spotipy.oauth2 import SpotifyClientCredentials
+import urllib.parse
+import requests
 
-# Load Spotify API credentials from environment variables for security.
-# Replace the fallback strings only if testing locally without env vars.
-CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID", "your_spotify_client_id")
-CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET", "your_spotify_client_secret")
-
-# Authenticate with Spotify using the Client Credentials 
-auth_manager = SpotifyClientCredentials(client_id=CLIENT_ID, client_secret=CLIENT_SECRET)
-sp = spotipy.Spotify(auth_manager=auth_manager)
-
-# Map supported user emotions to relevant Spotify search genres
-EMOTION_TO_GENRE = {
-    "happy": ["pop", "dance", "indie"],
+#supported emotions to search terms/genres
+EMOTION_TO_QUERY = {
+    "happy": ["pop", "dance", "indie pop"],
     "sad": ["acoustic", "blues", "piano"],
     "angry": ["metal", "rock", "punk"],
     "relaxed": ["ambient", "chill", "classical"],
-    "energetic": ["electronic", "hip-hop", "funk"],
+    "energetic": ["electronic", "hip hop", "funk"],
     "anxious": ["ambient", "classical", "jazz"],
     "cheerful": ["pop", "indie", "reggae"],
     "stressed": ["jazz", "chill", "lo-fi"],
-    "dreamy": ["dream-pop", "ambient", "shoegaze"],
+    "dreamy": ["dream pop", "ambient", "shoegaze"],
     "excited": ["dance", "electronic", "pop"],
     "bored": ["alternative", "indie", "chill"],
     "nostalgic": ["classic rock", "folk", "retro"],
-    "hopeful": ["pop", "inspirational", "uplifting"],
+    "hopeful": ["pop", "uplifting", "inspirational"],
     "content": ["soft rock", "acoustic", "country"],
-    "romantic": ["pop", "r&b", "soul"],
+    "romantic": ["r&b", "soul", "pop"],
 }
 
 
-def recommend_tracks(emotion: str) -> tuple[list[dict], list[str]]:
-    """Fetch 10 Spotify tracks matching a randomly chosen genre for the given emotion."""
-    # Default to 'pop' if the entered emotion is not in the dictionary
-    genres = EMOTION_TO_GENRE.get(emotion.lower(), ["pop"])
-    selected_genre = random.choice(genres)
+def recommend_tracks(emotion: str) -> list[dict]:
+    """Fetch up to 10 songs from the free iTunes Search API for the given emotion."""
+    queries = EMOTION_TO_QUERY.get(emotion.lower(), ["pop"])
+    selected_query = random.choice(queries)
 
-    # Use a random offset so repeated searches return different sets of songs
-    offset = random.randint(0, 40)
-    results = sp.search(q=f'genre:"{selected_genre}"', type="track", limit=10, offset=offset)
-    tracks = results.get("tracks", {}).get("items", [])
+    params = urllib.parse.urlencode({
+        "term": selected_query,
+        "media": "music",
+        "entity": "song",
+        "limit": 10,
+    })
+    url = f"https://itunes.apple.com/search?{params}"
 
-    # Fallback: search by keyword without strict genre filter if no results are returned
-    if not tracks:
-        results = sp.search(q=selected_genre, type="track", limit=10)
-        tracks = results.get("tracks", {}).get("items", [])
+    response = requests.get(url, timeout=10)
+    response.raise_for_status()
+    items = response.json().get("results", [])
 
-    # Extract only the fields needed for display
-    playlist = [
+    return [
         {
-            "name": track["name"],
-            "artist": track["artists"][0]["name"],
-            "url": track["external_urls"]["spotify"],
+            "name": track.get("trackName", "Unknown Track"),
+            "artist": track.get("artistName", "Unknown Artist"),
+            "url": track.get("trackViewUrl", "N/A"),
         }
-        for track in tracks
+        for track in items
     ]
-    return playlist, genres
-
-
-def get_max_lengths(playlist: list[dict]) -> tuple[int, int, int]:
-    """Calculate maximum string lengths for song name, artist, and URL to align table columns."""
-    max_name_length = max((len(song["name"]) for song in playlist), default=0)
-    max_artist_length = max((len(song["artist"]) for song in playlist), default=0)
-    max_url_length = max((len(song["url"]) for song in playlist), default=0)
-    return max_name_length, max_artist_length, max_url_length
 
 
 def main() -> None:
-    """Run the interactive CLI loop for mood-based song recommendations."""
+    """Run the mood-based music recommendation loop."""
     while True:
         emotion = input(
             "\nEnter your emotion (happy, sad, angry, relaxed, energetic, anxious, cheerful, "
@@ -77,31 +58,22 @@ def main() -> None:
             "or type 'exit' to quit: "
         ).strip().lower()
 
-        # Exit condition
         if emotion == "exit":
             print("Goodbye my Love!!!")
             break
 
-        # Fetch recommended tracks and compute column widths for clean formatting
-        playlist, _ = recommend_tracks(emotion)
-        max_name_length, max_artist_length, max_url_length = get_max_lengths(playlist)
-
-        # Enforce minimum column widths so headers never get clipped
-        min_name_length = max(20, max_name_length)
-        min_artist_length = max(15, max_artist_length)
-
-        # Notify the user if their input fell back to the default genre
-        if emotion not in EMOTION_TO_GENRE:
+        if emotion not in EMOTION_TO_QUERY:
             print("The emotion you entered is NOT in the list, so we will show you pop music instead.")
 
-        # Print table header and horizontal divider
-        print(
-            f"Here are some songs for your '{emotion}' mood:"
-            if emotion in EMOTION_TO_GENRE
-            else "Here are some pop songs for you:"
-        )
-        print(f"STT | Song Name{' ' * (min_name_length - 9)} | Artist{' ' * (min_artist_length - 6)} | URL")
-        print("-" * (11 + min_name_length + min_artist_length + max_url_length))
+        playlist = recommend_tracks(emotion)
+        if not playlist:
+            print("No songs found right now. Try another mood.")
+            continue
 
-        # Print each track row aligned to the calculated column widths
-        for idx, song in enumerate(playlist, 1
+        print(f"\nHere are some songs for your '{emotion if emotion in EMOTION_TO_QUERY else 'pop'}' mood:")
+        for idx, song in enumerate(playlist, 1):
+            print(f"{idx}. {song['name']} — {song['artist']} | {song['url']}")
+
+
+if __name__ == "__main__":
+    main()
